@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>IDS — Network Threat Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117;--surface:#161b22;--surface2:#1c2431;--border:#30363d;
+  --accent:#2f81f7;--accent2:#388bfd;--danger:#f85149;--warn:#e3b341;
+  --success:#3fb950;--text:#e6edf3;--muted:#8b949e;--tcp:#2f81f7;--udp:#3fb950;--other:#8957e5;
+}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+
+/* Layout */
+.layout{display:flex;min-height:100vh}
+aside{width:220px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:20px 0;flex-shrink:0;position:sticky;top:0;height:100vh}
+.logo{padding:0 20px 24px;font-size:1.1rem;font-weight:700;display:flex;align-items:center;gap:10px;color:var(--text)}
+.logo-icon{width:32px;height:32px;background:linear-gradient(135deg,var(--accent),#7c3aed);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:1rem}
+nav a{display:flex;align-items:center;gap:10px;padding:10px 20px;color:var(--muted);text-decoration:none;font-size:.875rem;font-weight:500;transition:.15s;border-left:3px solid transparent}
+nav a:hover,nav a.active{color:var(--text);background:rgba(47,129,247,.08);border-left-color:var(--accent)}
+nav .section{padding:16px 20px 6px;font-size:.7rem;font-weight:600;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.sidebar-footer{margin-top:auto;padding:16px 20px;font-size:.75rem;color:var(--muted);border-top:1px solid var(--border)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}
+.dot.live{background:var(--success);box-shadow:0 0 6px var(--success);animation:pulse 1.5s infinite}
+.dot.stopped{background:var(--muted)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+main{flex:1;padding:28px;overflow-y:auto}
+.topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px}
+.topbar h1{font-size:1.25rem;font-weight:700}
+.topbar .meta{font-size:.8rem;color:var(--muted)}
+#server-time{font-family:monospace}
+
+/* Stat cards */
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}
+@media(max-width:1100px){.cards{grid-template-columns:repeat(2,1fr)}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px}
+.card-label{font-size:.75rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
+.card-value{font-size:2rem;font-weight:700;line-height:1}
+.card-sub{font-size:.78rem;color:var(--muted);margin-top:6px}
+.card.accent{border-color:rgba(47,129,247,.3);background:rgba(47,129,247,.05)}
+.card.danger{border-color:rgba(248,81,73,.3);background:rgba(248,81,73,.05)}
+.card.success{border-color:rgba(63,185,80,.3);background:rgba(63,185,80,.05)}
+.card.warn{border-color:rgba(227,179,65,.3);background:rgba(227,179,65,.05)}
+
+/* Charts row */
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px}
+@media(max-width:900px){.charts{grid-template-columns:1fr}}
+.chart-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px}
+.chart-card h3{font-size:.875rem;font-weight:600;margin-bottom:16px;color:var(--text)}
+.chart-wrap{position:relative;height:200px}
+
+/* Controls */
+.controls-row{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px}
+@media(max-width:900px){.controls-row{grid-template-columns:1fr}}
+.ctrl-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px}
+.ctrl-card h3{font-size:.875rem;font-weight:600;margin-bottom:16px}
+.input-group{display:flex;gap:8px;margin-bottom:12px}
+input[type=text],input[type=file]{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--text);font-size:.875rem;font-family:inherit;width:100%;outline:none;transition:.15s}
+input[type=text]:focus,input[type=file]:focus{border-color:var(--accent)}
+.btn{padding:8px 16px;border-radius:8px;border:none;font-size:.875rem;font-weight:600;cursor:pointer;transition:.15s;font-family:inherit;white-space:nowrap}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{background:var(--accent2)}
+.btn-danger{background:var(--danger);color:#fff}
+.btn-danger:hover{opacity:.85}
+.btn-ghost{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+.btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
+.status-row{font-size:.8rem;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+.status-row span{color:var(--text)}
+
+/* Alerts table */
+.table-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:24px}
+.table-head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border)}
+.table-head h3{font-size:.875rem;font-weight:600}
+.badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:.72rem;font-weight:600}
+.badge-live{background:rgba(63,185,80,.15);color:var(--success)}
+.badge-file{background:rgba(47,129,247,.15);color:var(--accent)}
+.badge-tcp{background:rgba(47,129,247,.15);color:var(--tcp)}
+.badge-udp{background:rgba(63,185,80,.15);color:var(--udp)}
+.badge-other{background:rgba(137,87,229,.15);color:var(--other)}
+.badge-count{background:rgba(248,81,73,.15);color:var(--danger);font-size:.75rem;padding:2px 8px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px 20px;text-align:left;font-size:.8rem;border-bottom:1px solid var(--border)}
+th{color:var(--muted);font-weight:600;background:var(--surface2);font-size:.72rem;text-transform:uppercase;letter-spacing:.05em}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:rgba(255,255,255,.02)}
+tr.malicious-row td{background:rgba(248,81,73,.2);color:var(--danger);font-weight:500}
+tr.malicious-row:hover td{background:rgba(248,81,73,.3)}
+td{color:var(--text)}
+.match-cell{font-family:monospace;font-size:.75rem;color:var(--warn);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty-state{padding:40px;text-align:center;color:var(--muted);font-size:.875rem}
+
+/* Upload progress */
+.upload-status{margin-top:10px;font-size:.8rem;padding:10px 12px;border-radius:8px;display:none}
+.upload-status.error{background:rgba(248,81,73,.1);color:var(--danger);display:block}
+.upload-status.success{background:rgba(63,185,80,.1);color:var(--success);display:block}
+.spinner{display:inline-block;width:12px;height:12px;border:2px solid var(--muted);border-top-color:var(--accent);border-radius:50%;animation:spin .6s linear infinite;margin-right:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside>
+  <div class="logo"><div class="logo-icon">🛡</div>NetIDS</div>
+  <nav>
+    <div class="section">Monitor</div>
+    <a href="#" class="active">📊 Dashboard</a>
+    <a href="#live-section">📡 Live Scan</a>
+    <a href="#upload-section">📂 File Analysis</a>
+    <a href="#alerts-section">🚨 Alerts</a>
+  </nav>
+  <div class="sidebar-footer">
+    <div><span class="dot" id="sb-dot"></span><span id="sb-status">stopped</span></div>
+    <div style="margin-top:6px">Signatures: <strong id="sb-sigs">—</strong></div>
+  </div>
+</aside>
+
+<main>
+  <div class="topbar">
+    <div>
+      <h1>Network Threat Dashboard</h1>
+      <div class="meta">Real-time IDS monitoring &nbsp;·&nbsp; <span id="server-time">—</span></div>
+    </div>
+    <button class="btn btn-ghost" id="refresh-btn" onclick="resetAll()">↺ Clear &amp; Reset</button>
+  </div>
+
+  <!-- Stat Cards -->
+  <div class="cards">
+    <div class="card accent">
+      <div class="card-label">Total Packets</div>
+      <div class="card-value" id="stat-packets">—</div>
+      <div class="card-sub">Live + file combined</div>
+    </div>
+    <div class="card danger">
+      <div class="card-label">Total Alerts</div>
+      <div class="card-value" id="stat-alerts">—</div>
+      <div class="card-sub">All threats detected</div>
+    </div>
+    <div class="card success">
+      <div class="card-label">Active Signatures</div>
+      <div class="card-value" id="stat-sigs">—</div>
+      <div class="card-sub">Loaded in engine</div>
+    </div>
+    <div class="card warn">
+      <div class="card-label">Scanner Status</div>
+      <div class="card-value" id="stat-status" style="font-size:1.1rem;padding-top:6px">—</div>
+      <div class="card-sub" id="stat-iface">Interface: —</div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts">
+    <div class="chart-card">
+      <h3>📈 Alert Timeline (live)</h3>
+      <div class="chart-wrap"><canvas id="timelineChart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>🔗 Protocol Breakdown</h3>
+      <div class="chart-wrap"><canvas id="protoChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls-row">
+    <!-- Live Scan -->
+    <div class="ctrl-card" id="live-section">
+      <h3>📡 Live Packet Scan</h3>
+      <div class="input-group">
+        <select id="iface-input" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--text);font-size:.875rem;font-family:inherit;width:100%;outline:none;transition:.15s">
+          <option value="en0">en0</option>
+        </select>
+        <button class="btn btn-primary" id="toggle-btn" onclick="toggleLive()">Start</button>
+      </div>
+      <div class="status-row">
+        <div>Status: <span id="live-status-text">stopped</span></div>
+        <div>Packets: <span id="live-pkts">0</span> &nbsp;·&nbsp; Alerts: <span id="live-alrt">0</span></div>
+        <div id="live-err-row" style="display:none;color:var(--danger)">Error: <span id="live-err"></span></div>
+      </div>
+    </div>
+    <!-- File Upload -->
+    <div class="ctrl-card" id="upload-section">
+      <h3>📂 PCAP File Analysis</h3>
+      <form id="upload-form">
+        <input id="pcap-input" type="file" accept=".pcap,.pcapng" style="margin-bottom:10px"/>
+        <button class="btn btn-primary" type="submit" id="upload-btn">Analyze File</button>
+      </form>
+      <div id="upload-status" class="upload-status"></div>
+      <div class="status-row" style="margin-top:10px">
+        <div>Last file: <span id="up-file">none</span></div>
+        <div>Packets: <span id="up-pkts">0</span> &nbsp;·&nbsp; Alerts: <span id="up-alrt">0</span></div>
+        <div>Processed: <span id="up-time">—</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alerts Table -->
+  <div class="table-card" id="alerts-section">
+    <div class="table-head">
+      <h3>🚨 Recent Alerts <span class="badge badge-count" id="alert-badge">0</span></h3>
+      <div style="font-size:.8rem;color:var(--muted)">Auto-refreshes every 3 s</div>
+    </div>
+    <div id="table-container">
+      <div class="empty-state" id="empty-msg">No alerts detected yet. Start a live scan or upload a PCAP file.</div>
+      <table id="alert-table" style="display:none">
+        <thead>
+          <tr>
+            <th>Time</th><th>Source</th><th>Destination</th>
+            <th>Proto</th><th>Signature</th><th>Match</th><th>Source</th>
+          </tr>
+        </thead>
+        <tbody id="alert-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Live Packets Table -->
+  <div class="table-card">
+    <div class="table-head">
+      <h3>📦 Live Packets <span class="badge badge-count" id="packets-badge">0</span></h3>
+      <div style="font-size:.8rem;color:var(--muted)">All packets (malicious in red)</div>
+    </div>
+    <div id="packets-table-container">
+      <div class="empty-state" id="packets-empty-msg">No packets captured yet. Start live scan.</div>
+      <table id="packets-table" style="display:none">
+        <thead>
+          <tr>
+            <th>Time</th><th>Source</th><th>Destination</th>
+            <th>Proto</th><th>Signatures</th><th>Size</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="packets-body"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+</div>
+
+<script>
+// ── Chart.js instances ──────────────────────────────────────────────────────
+const CHART_DEFAULTS = {
+  color:'#8b949e',
+  plugins:{legend:{labels:{color:'#8b949e',font:{family:'Inter',size:11}}}},
+};
+Chart.defaults.color = '#8b949e';
+
+const timelineCtx = document.getElementById('timelineChart').getContext('2d');
+const timelineChart = new Chart(timelineCtx,{
+  type:'line',
+  data:{labels:[],datasets:[{
+    label:'Alerts',data:[],fill:true,
+    borderColor:'#f85149',backgroundColor:'rgba(248,81,73,.12)',
+    tension:.4,pointRadius:3,pointBackgroundColor:'#f85149',borderWidth:2
+  }]},
+  options:{
+    responsive:true,maintainAspectRatio:false,
+    scales:{
+      x:{ticks:{color:'#8b949e',font:{size:10}},grid:{color:'rgba(48,54,61,.6)'}},
+      y:{beginAtZero:true,ticks:{color:'#8b949e',font:{size:10},precision:0},grid:{color:'rgba(48,54,61,.6)'}}
+    },
+    plugins:{legend:{display:false}}
+  }
+});
+
+const protoCtx = document.getElementById('protoChart').getContext('2d');
+const protoChart = new Chart(protoCtx,{
+  type:'doughnut',
+  data:{labels:[],datasets:[{data:[],backgroundColor:['#2f81f7','#3fb950','#8957e5','#e3b341'],borderWidth:0,hoverOffset:6}]},
+  options:{
+    responsive:true,maintainAspectRatio:false,cutout:'65%',
+    plugins:{legend:{position:'right',...CHART_DEFAULTS.plugins.legend}}
+  }
+});
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+function fmt(n){return n==null?'—':n.toLocaleString()}
+function fmtTs(ts){
+  if(!ts)return '—';
+  const d=new Date(ts*1000);
+  return d.toLocaleTimeString();
+}
+function fmtIso(s){
+  if(!s)return '—';
+  return new Date(s).toLocaleTimeString();
+}
+function protoBadge(p){
+  const m={'TCP':'badge-tcp','UDP':'badge-udp'};
+  return `<span class="badge ${m[p]||'badge-other'}">${p||'?'}</span>`;
+}
+function srcBadge(s){
+  return `<span class="badge ${s==='live'?'badge-live':'badge-file'}">${s}</span>`;
+}
+
+// ── Fetch /api/stats ─────────────────────────────────────────────────────────
+async function fetchStats(){
+  const r = await fetch('/api/stats');
+  if(!r.ok) return;
+  const d = await r.json();
+
+  // Sidebar
+  const sbDot=document.getElementById('sb-dot');
+  const sbSt=document.getElementById('sb-status');
+  sbDot.className='dot '+(d.running?'live':'stopped');
+  sbSt.textContent=d.running?'Live':'Stopped';
+  document.getElementById('sb-sigs').textContent=fmt(d.engine_signatures);
+
+  // Top cards
+  document.getElementById('stat-packets').textContent=fmt(d.total_packets);
+  document.getElementById('stat-alerts').textContent=fmt(d.total_alerts);
+  document.getElementById('stat-sigs').textContent=fmt(d.engine_signatures);
+  const stEl=document.getElementById('stat-status');
+  stEl.textContent=d.running?'🟢 Running':'🔴 Stopped';
+  stEl.style.color=d.running?'var(--success)':'var(--danger)';
+  document.getElementById('stat-iface').textContent='Interface: '+(d.interface||'—');
+
+  // Server time
+  document.getElementById('server-time').textContent=new Date(d.server_time).toLocaleTimeString();
+
+  // Live section
+  document.getElementById('live-status-text').textContent=d.running?'running':'stopped';
+  document.getElementById('live-pkts').textContent=fmt(d.live_packets);
+  document.getElementById('live-alrt').textContent=fmt(d.live_alert_count);
+  const errRow=document.getElementById('live-err-row');
+  if(d.last_error){
+    errRow.style.display='';
+    document.getElementById('live-err').textContent=d.last_error;
+  } else { errRow.style.display='none'; }
+
+  // Toggle button
+  const btn=document.getElementById('toggle-btn');
+  btn.textContent=d.running?'Stop':'Start';
+  btn.className='btn '+(d.running?'btn-danger':'btn-primary');
+
+  // Upload section
+  document.getElementById('up-file').textContent=d.upload_filename||'none';
+  document.getElementById('up-pkts').textContent=fmt(d.upload_packets);
+  document.getElementById('up-alrt').textContent=fmt(d.upload_alert_count);
+  document.getElementById('up-time').textContent=fmtIso(d.upload_processed_at);
+
+  // Timeline chart
+  if(d.alert_timeline&&d.alert_timeline.length){
+    timelineChart.data.labels=d.alert_timeline.map(b=>new Date(b.t*1000).toLocaleTimeString());
+    timelineChart.data.datasets[0].data=d.alert_timeline.map(b=>b.count);
+    timelineChart.update();
+  }
+
+  // Protocol chart
+  if(d.proto_breakdown&&d.proto_breakdown.length){
+    protoChart.data.labels=d.proto_breakdown.map(p=>p.proto);
+    protoChart.data.datasets[0].data=d.proto_breakdown.map(p=>p.count);
+    protoChart.update();
+  }
+}
+
+// ── Fetch /api/live_alerts ───────────────────────────────────────────────────
+async function fetchAlerts(){
+  const r = await fetch('/api/live_alerts');
+  if(!r.ok) return;
+  const d = await r.json();
+  const upRes = await fetch('/api/upload_results').then(x=>x.json());
+  const fileAlerts = (upRes.alerts||[]).slice(-50);
+  const all = [...(d.alerts||[]).slice(-150).reverse(),...fileAlerts.reverse()];
+
+  document.getElementById('alert-badge').textContent=all.length;
+  const tbody=document.getElementById('alert-body');
+  const table=document.getElementById('alert-table');
+  const empty=document.getElementById('empty-msg');
+
+  if(!all.length){
+    table.style.display='none';
+    empty.style.display='';
+    return;
+  }
+  empty.style.display='none';
+  table.style.display='';
+  tbody.innerHTML='';
+  all.slice(0,100).forEach(a=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td>${fmtTs(a.ts)}</td>
+      <td style="font-family:monospace;font-size:.78rem">${a.src||'—'}</td>
+      <td style="font-family:monospace;font-size:.78rem">${a.dst||'—'}</td>
+      <td>${protoBadge(a.proto)}</td>
+      <td style="color:var(--warn);font-weight:600">${a.sig||'—'}</td>
+      <td class="match-cell" title="${a.match||''}">${a.match||'—'}</td>
+      <td>${srcBadge(a.source)}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// ── Fetch /api/live_packets ──────────────────────────────────────────────────
+async function fetchPackets(){
+  const r = await fetch('/api/live_packets');
+  if(!r.ok) return;
+  const d = await r.json();
+  const all = (d.packets||[]).slice(-500);
+
+  document.getElementById('packets-badge').textContent=all.length;
+  const tbody=document.getElementById('packets-body');
+  const table=document.getElementById('packets-table');
+  const empty=document.getElementById('packets-empty-msg');
+
+  if(!all.length){
+    table.style.display='none';
+    empty.style.display='';
+    return;
+  }
+  empty.style.display='none';
+  table.style.display='';
+  tbody.innerHTML='';
+  all.slice().reverse().forEach(p=>{
+    const tr=document.createElement('tr');
+    if(p.malicious) tr.className='malicious-row';
+    const sigs = p.sigs && p.sigs.length ? p.sigs.join(', ') : '—';
+    const status = p.malicious ? '🔴 MALICIOUS' : '✓ Clean';
+    tr.innerHTML=`
+      <td>${fmtTs(p.ts)}</td>
+      <td style="font-family:monospace;font-size:.78rem">${p.src||'—'}</td>
+      <td style="font-family:monospace;font-size:.78rem">${p.dst||'—'}</td>
+      <td>${protoBadge(p.proto)}</td>
+      <td style="font-size:.78rem">${sigs}</td>
+      <td>${p.payload_size} B</td>
+      <td style="font-weight:600">${status}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+async function fetchAll(){
+  await fetchStats();
+  await fetchAlerts();
+  await fetchPackets();
+}
+
+// ── Live scan toggle ─────────────────────────────────────────────────────────
+let _running = false;
+async function toggleLive(){
+  const iface=document.getElementById('iface-input').value||'en0';
+  if(!_running){
+    const r=await fetch('/api/start_live',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({interface:iface})});
+    const d=await r.json();
+    _running=d.running;
+  } else {
+    await fetch('/api/stop_live',{method:'POST'});
+    _running=false;
+  }
+  await fetchAll();
+}
+
+// ── Reset / clear all stats ───────────────────────────────────────────────────
+async function resetAll(){
+  await fetch('/api/reset',{method:'POST'});
+  _running=false;
+  // Clear charts
+  timelineChart.data.labels=[];
+  timelineChart.data.datasets[0].data=[];
+  timelineChart.update();
+  protoChart.data.labels=[];
+  protoChart.data.datasets[0].data=[];
+  protoChart.update();
+  // Clear alerts table
+  document.getElementById('alert-body').innerHTML='';
+  document.getElementById('alert-table').style.display='none';
+  document.getElementById('empty-msg').style.display='';
+  document.getElementById('alert-badge').textContent='0';
+  // Clear packets table
+  document.getElementById('packets-body').innerHTML='';
+  document.getElementById('packets-table').style.display='none';
+  document.getElementById('packets-empty-msg').style.display='';
+  document.getElementById('packets-badge').textContent='0';
+  // Reset stat cards
+  document.getElementById('stat-packets').textContent='0';
+  document.getElementById('stat-alerts').textContent='0';
+  document.getElementById('live-pkts').textContent='0';
+  document.getElementById('live-alrt').textContent='0';
+  document.getElementById('up-file').textContent='none';
+  document.getElementById('up-pkts').textContent='0';
+  document.getElementById('up-alrt').textContent='0';
+  document.getElementById('up-time').textContent='—';
+  document.getElementById('upload-status').className='upload-status';
+  await fetchAll();
+}
+
+// ── File upload ──────────────────────────────────────────────────────────────
+document.getElementById('upload-form').addEventListener('submit', async e=>{
+  e.preventDefault();
+  const st=document.getElementById('upload-status');
+  const btn=document.getElementById('upload-btn');
+  const file=document.getElementById('pcap-input').files[0];
+  if(!file){ st.className='upload-status error'; st.textContent='Please select a PCAP file.'; return; }
+  btn.innerHTML='<span class="spinner"></span>Analyzing…';
+  btn.disabled=true;
+  st.className='upload-status';
+  const fd=new FormData();
+  fd.append('pcap_file',file);
+  try{
+    const r=await fetch('/api/upload',{method:'POST',body:fd});
+    const d=await r.json();
+    if(!r.ok){ st.className='upload-status error'; st.textContent=d.error||'Upload failed'; }
+    else{ st.className='upload-status success'; st.textContent=`✓ ${d.filename} — ${d.packets} packets, ${d.alerts.length} alerts`; }
+  } catch(err){ st.className='upload-status error'; st.textContent='Network error: '+err; }
+  btn.textContent='Analyze File'; btn.disabled=false;
+  await fetchAll();
+});
+
+// ── Poll every 3 s ───────────────────────────────────────────────────────────
+setInterval(async()=>{ await fetchStats(); await fetchAlerts(); }, 3000);
+fetchAll();
+
+// ── Sync _running on page load from backend ───────────────────────────────────
+fetch('/api/live_status').then(r=>r.json()).then(d=>{ _running=d.running||false; });
+
+// ── Populate Interfaces Dropdown ──────────────────────────────────────────────
+fetch('/api/interfaces').then(r=>r.json()).then(d=>{
+  const select = document.getElementById('iface-input');
+  select.innerHTML = '';
+  d.interfaces.forEach(iface => {
+    const opt = document.createElement('option');
+    opt.value = iface;
+    opt.textContent = iface;
+    if(iface === 'en0') opt.selected = true;
+    select.appendChild(opt);
+  });
+});
+
+
+</script>
+</body>
+</html>

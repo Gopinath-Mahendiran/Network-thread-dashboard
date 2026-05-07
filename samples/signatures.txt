@@ -1,0 +1,16 @@
+# comments start with #
+label1::GET\s+/admin\b  # Detects access to /admin URL
+label3::\x90\x90\x90\x90   # Detects NOP sled, common in buffer overflow exploits
+sql_injection::' OR 1=1 # Detects a basic SQL injection attempt
+xss_script_tag::<script> # Detects a basic XSS attempt
+path_traversal::\.\./ # Detects a path traversal attempt
+command_injection_ls::; ls # Detects a basic command injection attempt
+nikto_scan::Nikto # Detects a scan by the Nikto vulnerability scanner
+
+# More advanced signatures
+host_header_ip::Host:\s*\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3} # Host header contains a raw IP address
+eval_b64::eval\(base64_decode\( # PHP eval of base64 encoded string
+long_base64::[A-Za-z0-9+/]{50,}={0,2} # Long base64 encoded string
+url_hex_stream::(%[0-9a-fA-F]{2}){10,} # Long stream of URL-encoded hex characters
+rfi_http::=[hH][tT]{2}[pP][sS]?:// # Remote File Inclusion attempt with http/https
+long_string_overflow::[^\s\&\?]{1000,} # Unusually long string, possible buffer overflow
